@@ -2,6 +2,11 @@
 
 # SyncClipboard Flutter 更新日志
 ## [Unreleased]
+
+### Added
+
+- 提供下载后弹出打开方式选择器的选项
+
 ## [0.3.5] - 2026-10-25
 
 ### Added
