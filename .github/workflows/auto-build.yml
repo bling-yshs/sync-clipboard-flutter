@@ -1,4 +1,4 @@
-name: 🛠️ Flutter 自动构建
+name: 🛠️ 自动构建 (Auto Build)
 
 on:
   workflow_dispatch:
@@ -8,51 +8,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build-android:
-    name: 🛠️ 构建 Android
-    runs-on: ubuntu-22.04
+    name: 🛠️ 构建 Android APK (Build Android APK)
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: 选择 Checkout 目标 (Decide repo/ref)
-        id: pick
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request_target" ]; then
-            echo "repo=${{ github.event.pull_request.head.repo.full_name }}" >> $GITHUB_OUTPUT
-            echo "ref=${{ github.event.pull_request.head.ref }}" >> $GITHUB_OUTPUT
-          else
-            echo "repo=${{ github.repository }}" >> $GITHUB_OUTPUT
-            echo "ref=${{ github.sha }}" >> $GITHUB_OUTPUT
-          fi
-
       - name: 检出代码 (Checkout)
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
-          repository: ${{ steps.pick.outputs.repo }}
-          ref: ${{ steps.pick.outputs.ref }}
-          fetch-depth: 0
-          # PR 场景禁用默认 token
           persist-credentials: false
 
-#      - name: Setup tmate session
-#        uses: mxschmitt/action-tmate@v3
-#        with:
-#          detached: true
-
       - name: 安装 Java (Install Java)
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
           java-version: '21'
 
-      - name: 安装 Flutter (Set up Flutter)
+      - name: 安装 Flutter (Install Flutter)
         uses: subosito/flutter-action@v2
         with:
           cache: true
           flutter-version-file: "pubspec.yaml"
 
-      - name: Gradle 缓存 (Gradle cache)
-        uses: actions/cache@v4
+      - name: 缓存 Gradle 依赖 (Cache Gradle Dependencies)
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -61,10 +44,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: 拉取依赖 (flutter pub get)
+      - name: 安装 Flutter 依赖 (Install Flutter Dependencies)
         run: flutter pub get
 
-      - name: 创建签名配置 (Create signing config)
+      - name: 创建签名配置 (Create Signing Configuration)
         env:
           FLUTTER_ANDROID_KEYSTORE_BASE64: ${{ secrets.FLUTTER_ANDROID_KEYSTORE_BASE64 }}
           FLUTTER_KEYSTORE_PASSWORD: ${{ secrets.FLUTTER_KEYSTORE_PASSWORD }}
@@ -81,7 +64,7 @@ jobs:
       - name: 构建 APK (Build APK)
         run: flutter build apk --release --target-platform android-arm64
 
-      - name: 上传构建产物 (Upload build artifacts)
+      - name: 上传构建产物 (Upload Build Artifacts)
         uses: actions/upload-artifact@v7
         with:
           path: build/app/outputs/flutter-apk/app-release.apk
@@ -90,34 +73,36 @@ jobs:
 
   upload-to-release-alpha:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
-    name: 📤 上传到 alpha 版本 (Upload to alpha release)
+    name: 📤 发布 Alpha 版本 (Publish Alpha Release)
     needs: build-android
-    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: 克隆仓库 (Checkout repo)
-        uses: actions/checkout@v6
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v7
 
-      - name: 下载 Artifact (Download Artifact)
+      - name: 下载 APK (Download APK)
         uses: actions/download-artifact@v8
         with:
           name: app-release.apk
           path: ./download
 
-      - name: 读取 Unreleased Changelog (Read Unreleased Changelog)
+      - name: 读取未发布变更日志 (Read Unreleased Changelog)
         id: changelog_reader
-        uses: mindsers/changelog-reader-action@v2.2.3
+        uses: mindsers/changelog-reader-action@v2
         with:
           version: "Unreleased"
           path: "./CHANGELOG.md"
 
-      - name: 提取 Unreleased 对比链接 (Extract Unreleased Compare Link)
+      - name: 提取版本对比链接 (Extract Compare Link)
         id: changelog_link
         run: |
           URL=$(grep "\[Unreleased\]:" CHANGELOG.md | awk '{print $2}')
           echo "url=$URL" >> $GITHUB_OUTPUT
 
-      - name: 上传编译结果到 pre-release (Upload build result to pre-release)
+      - name: 发布 Alpha APK (Publish Alpha APK)
         uses: ncipollo/release-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
