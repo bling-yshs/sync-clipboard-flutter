@@ -1,4 +1,4 @@
-name: 🚀 发布新版本
+name: 🚀 发布新版本 (Release New Version)
 
 on:
   # 允许从 GitHub Actions 页面手动触发
@@ -10,14 +10,17 @@ on:
         default: '0.0.0'
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   # =======================================================
   # JOB 1: 校验版本号
   # =======================================================
   validate:
-    name: 1️⃣ 校验版本号
+    name: 🔎 校验版本号 (Validate Version)
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       new_version: ${{ steps.compare.outputs.new_version }}
       new_tag: ${{ steps.compare.outputs.new_tag }}
@@ -25,51 +28,51 @@ jobs:
       apk_name: ${{ steps.set_names.outputs.apk_name }}
 
     steps:
-      - name: 克隆仓库
-        uses: actions/checkout@v6
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: 读取 pubspec.yaml 版本
+      - name: 读取应用版本号 (Read App Version)
         id: pubspec_version
         run: |
           VERSION=$(grep -E "^version:" pubspec.yaml | sed 's/version: //' | cut -d'+' -f1)
           echo "app_version=$VERSION" >> $GITHUB_OUTPUT
 
-      - name: 获取最新的 Git Tag
+      - name: 获取最新版本标签 (Find Latest Version Tag)
         id: latest_tag
         run: |
           LATEST_TAG=$(git tag | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1 || echo "v0.0.0")
           echo "找到的最新的语义化版本 Tag: $LATEST_TAG"
           echo "tag=$LATEST_TAG" >> $GITHUB_OUTPUT
 
-      - name: 比较版本号
+      - name: 比较版本号 (Compare Versions)
         id: compare
         run: |
           APP_VERSION=${{ steps.pubspec_version.outputs.app_version }}
           LATEST_TAG_VERSION=${{ steps.latest_tag.outputs.tag }}
           LATEST_TAG_VERSION_NUM=${LATEST_TAG_VERSION#v}
-          
+
           echo "App 版本 (Current): $APP_VERSION"
           echo "Git Tag 版本 (Latest): $LATEST_TAG_VERSION_NUM"
-          
+
           if [ "$APP_VERSION" = "$LATEST_TAG_VERSION_NUM" ]; then
             echo "::error::pubspec.yaml 版本 ($APP_VERSION) 等于最新的 Tag 版本 ($LATEST_TAG_VERSION_NUM)。请在发布前更新 pubspec.yaml。"
             exit 1
           fi
-          
+
           LATEST_VERSION=$(printf "%s\n%s" "$APP_VERSION" "$LATEST_TAG_VERSION_NUM" | sort -V | tail -n 1)
-          
+
           if [ "$LATEST_VERSION" != "$APP_VERSION" ]; then
             echo "::error::pubspec.yaml 版本 ($APP_VERSION) 小于最新的 Tag 版本 ($LATEST_TAG_VERSION_NUM)。请在发布前更新 pubspec.yaml。"
             exit 1
           fi
-          
+
           echo "版本校验通过!"
           echo "new_version=$APP_VERSION" >> $GITHUB_OUTPUT
           echo "new_tag=v$APP_VERSION" >> $GITHUB_OUTPUT
 
-      - name: 设置文件名
+      - name: 设置 APK 文件名 (Set APK Filename)
         id: set_names
         run: |
           VERSION=${{ steps.compare.outputs.new_version }}
@@ -79,31 +82,29 @@ jobs:
   # JOB 2: 构建 APK
   # =======================================================
   build:
-    name: 2️⃣ 构建 APK
+    name: 🛠️ 构建 Android APK (Build Android APK)
     if: github.ref == 'refs/heads/main'
     needs: validate
-    runs-on: ubuntu-22.04
-    outputs:
-      apk_name: ${{ needs.validate.outputs.apk_name }}
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: 克隆仓库
-        uses: actions/checkout@v6
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v7
 
-      - name: 安装 Java
-        uses: actions/setup-java@v5
+      - name: 安装 Java (Install Java)
+        uses: actions/setup-java@v6
         with:
           distribution: 'liberica'
           java-version: '21'
 
-      - name: 安装 Flutter
+      - name: 安装 Flutter (Install Flutter)
         uses: subosito/flutter-action@v2
         with:
           cache: true
           flutter-version-file: "pubspec.yaml"
 
-      - name: Gradle 缓存
-        uses: actions/cache@v5
+      - name: 缓存 Gradle 依赖 (Cache Gradle Dependencies)
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -112,10 +113,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: 拉取依赖
+      - name: 安装 Flutter 依赖 (Install Flutter Dependencies)
         run: flutter pub get
 
-      - name: 创建签名配置
+      - name: 创建签名配置 (Create Signing Configuration)
         env:
           FLUTTER_ANDROID_KEYSTORE_BASE64: ${{ secrets.FLUTTER_ANDROID_KEYSTORE_BASE64 }}
           FLUTTER_KEYSTORE_PASSWORD: ${{ secrets.FLUTTER_KEYSTORE_PASSWORD }}
@@ -129,113 +130,123 @@ jobs:
           storeFile=SyncClipboardAndroidKey.jks
           EOF
 
-      - name: 构建 APK
+      - name: 构建 APK (Build APK)
         run: flutter build apk --release --target-platform android-arm64
 
-      - name: 重命名 APK
+      - name: 重命名 APK (Rename APK)
         run: |
           APK_NAME=${{ needs.validate.outputs.apk_name }}
           mv ./build/app/outputs/flutter-apk/app-release.apk ./$APK_NAME
 
-      - name: 上传 APK 到 Artifact
-        uses: actions/upload-artifact@v6
+      - name: 上传构建产物 (Upload Build Artifacts)
+        uses: actions/upload-artifact@v7
         with:
-          name: release-apk
           path: ${{ needs.validate.outputs.apk_name }}
+          archive: false
+          if-no-files-found: error
           retention-days: 1
 
   # =======================================================
   # JOB 3: 生成 Changelog 和 update.json
   # =======================================================
   generate_metadata:
-    name: 3️⃣ 生成元数据
+    name: 📝 生成发布元数据 (Generate Release Metadata)
     if: github.ref == 'refs/heads/main'
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       changelog: ${{ steps.changelog_reader.outputs.changes }}
       changelog_link: ${{ steps.changelog_link.outputs.url }}
 
     steps:
-      - name: 克隆仓库
-        uses: actions/checkout@v6
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v7
 
-      - name: 下载 APK
-        uses: actions/download-artifact@v7
+      - name: 下载 APK (Download APK)
+        uses: actions/download-artifact@v8
         with:
-          name: release-apk
+          name: ${{ needs.validate.outputs.apk_name }}
           path: ./artifacts
 
-      - name: 安装 Node.js
-        uses: actions/setup-node@v6
+      - name: 安装 Node.js (Install Node.js)
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - name: 安装脚本依赖
-        working-directory: .github/script
-        run: npm install
+      - name: 安装 pnpm (Install pnpm)
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: .github/script/package.json
 
-      - name: 读取 Changelog
+      - name: 安装脚本依赖 (Install Script Dependencies)
+        working-directory: .github/script
+        run: pnpm install --frozen-lockfile
+
+      - name: 读取未发布变更日志 (Read Unreleased Changelog)
         id: changelog_reader
-        uses: mindsers/changelog-reader-action@v2.2.3
+        uses: mindsers/changelog-reader-action@v2
         with:
           version: 'Unreleased'
           path: './CHANGELOG.md'
 
-      - name: 生成 Full Changelog 链接
+      - name: 生成版本对比链接 (Generate Compare Link)
         id: changelog_link
         run: |
           echo "url=${{ github.server_url }}/${{ github.repository }}/compare/${{ needs.validate.outputs.old_tag }}...${{ needs.validate.outputs.new_tag }}" >> $GITHUB_OUTPUT
 
-      - name: 生成 update.json
+      - name: 生成 update.json (Generate Update Metadata)
         working-directory: .github/script
         env:
           MIN_VERSION: ${{ inputs.min_version || '0.0.0' }}
+          CHANGELOG: ${{ steps.changelog_reader.outputs.changes }}
         run: |
           APK_NAME=${{ needs.validate.outputs.apk_name }}
           VERSION=${{ needs.validate.outputs.new_version }}
-          CHANGELOG='${{ steps.changelog_reader.outputs.changes }}'
-          
-          npx tsx gen-update.ts \
+
+          pnpm exec tsx gen-update.ts \
             --version "$VERSION" \
             --apk-path "../../artifacts/$APK_NAME" \
             --changelog "$CHANGELOG" \
             --min-version "$MIN_VERSION"
 
-      - name: 上传元数据到 Artifact
-        uses: actions/upload-artifact@v6
+      - name: 上传发布元数据 (Upload Release Metadata)
+        uses: actions/upload-artifact@v7
         with:
-          name: release-metadata
           path: ./artifacts/update.json
+          archive: false
+          if-no-files-found: error
           retention-days: 1
 
   # =======================================================
   # JOB 4: 发布到 GitHub
   # =======================================================
   release_github:
-    name: 4️⃣ 发布到 GitHub
+    name: 🚀 发布到 GitHub (Publish to GitHub)
     if: github.ref == 'refs/heads/main'
     needs: [validate, build, generate_metadata]
-    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: 下载 APK
-        uses: actions/download-artifact@v7
+      - name: 下载 APK (Download APK)
+        uses: actions/download-artifact@v8
         with:
-          name: release-apk
+          name: ${{ needs.validate.outputs.apk_name }}
           path: ./artifacts
 
-      - name: 下载元数据
-        uses: actions/download-artifact@v7
+      - name: 下载发布元数据 (Download Release Metadata)
+        uses: actions/download-artifact@v8
         with:
-          name: release-metadata
+          name: update.json
           path: ./artifacts
 
-      - name: 创建 GitHub Release
+      - name: 创建 GitHub Release (Create GitHub Release)
         uses: ncipollo/release-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ needs.validate.outputs.new_tag }}
+          commit: ${{ github.sha }}
           name: ${{ needs.validate.outputs.new_tag }}
           body: |
             ${{ needs.generate_metadata.outputs.changelog }}
@@ -251,46 +262,51 @@ jobs:
   # JOB 5: 发布到 CNB
   # =======================================================
   release_cnb:
-    name: 5️⃣ 发布到 CNB
+    name: 🚀 发布到 CNB (Publish to CNB)
     if: github.ref == 'refs/heads/main'
     needs: [validate, build, generate_metadata]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: 克隆仓库
-        uses: actions/checkout@v6
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v7
 
-      - name: 下载 APK
-        uses: actions/download-artifact@v7
+      - name: 下载 APK (Download APK)
+        uses: actions/download-artifact@v8
         with:
-          name: release-apk
+          name: ${{ needs.validate.outputs.apk_name }}
           path: ./artifacts
 
-      - name: 下载元数据
-        uses: actions/download-artifact@v7
+      - name: 下载发布元数据 (Download Release Metadata)
+        uses: actions/download-artifact@v8
         with:
-          name: release-metadata
+          name: update.json
           path: ./artifacts
 
-      - name: 安装 Node.js
-        uses: actions/setup-node@v6
+      - name: 安装 Node.js (Install Node.js)
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - name: 安装脚本依赖
-        working-directory: .github/script
-        run: npm install
+      - name: 安装 pnpm (Install pnpm)
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: .github/script/package.json
 
-      - name: 发布到 CNB
+      - name: 安装脚本依赖 (Install Script Dependencies)
+        working-directory: .github/script
+        run: pnpm install --frozen-lockfile
+
+      - name: 发布到 CNB (Publish to CNB)
         working-directory: .github/script
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          CHANGELOG: ${{ needs.generate_metadata.outputs.changelog }}
         run: |
           TAG=${{ needs.validate.outputs.new_tag }}
           APK_NAME=${{ needs.validate.outputs.apk_name }}
-          CHANGELOG='${{ needs.generate_metadata.outputs.changelog }}'
-          
-          npx tsx release-cnb.ts \
+
+          pnpm exec tsx release-cnb.ts \
             --token "$CNB_TOKEN" \
             --tag "$TAG" \
             --changelog "$CHANGELOG" \
@@ -300,30 +316,33 @@ jobs:
   # JOB 6: 更新 CHANGELOG 并创建 PR
   # =======================================================
   update_changelog:
-    name: 6️⃣ 更新 CHANGELOG
+    name: 📝 更新变更日志 (Update Changelog)
     if: github.ref == 'refs/heads/main'
     needs: [validate, release_github]
-    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: 克隆仓库
-        uses: actions/checkout@v6
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 配置 Git
+      - name: 配置 Git (Configure Git)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: 更新 CHANGELOG.md
+      - name: 更新 CHANGELOG.md (Update Changelog)
         env:
           NEW_VERSION: ${{ needs.validate.outputs.new_version }}
           NEW_TAG: ${{ needs.validate.outputs.new_tag }}
           OLD_TAG: ${{ needs.validate.outputs.old_tag }}
         run: |
           TODAY=$(date +'%Y-%m-%d')
-          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           FILE="./CHANGELOG.md"
 
           # 1. 准备新链接
@@ -338,21 +357,21 @@ jobs:
           \\\
           ## [Unreleased]
           " $FILE
-          
+
           # 4. 替换旧的 Unreleased 链接
           sed -i.bak "s|^\[Unreleased\]:.*|${NEW_UNRELEASED_LINK_LINE}|" $FILE
-          
+
           # 5. 在 Unreleased 链接下面添加新版本的链接
           sed -i.bak "/^\[Unreleased\]:/a ${NEW_VERSION_LINK_LINE}" $FILE
-          
+
           # 6. 删除备份文件
           rm -f $FILE.bak
-          
+
           echo "--- CHANGELOG.md after update: ---"
           cat $FILE
           echo "-----------------------------------"
 
-      - name: 创建 PR 到 dev 分支
+      - name: 创建面向 dev 的 PR (Create Pull Request to dev)
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}

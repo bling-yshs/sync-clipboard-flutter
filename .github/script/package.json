@@ -2,6 +2,7 @@
   "name": "script",
   "version": "1.0.0",
   "type": "module",
+  "packageManager": "pnpm@11.25.0",
   "dependencies": {
     "tsx": "^4.21.0",
     "@types/node": "^24"
