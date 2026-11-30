@@ -5,6 +5,12 @@
 
 ### Added
 
+- 提供下载后弹出打开方式选择器的选项
+
+## [0.3.5] - 2026-10-25
+
+### Added
+
 - 支持多文件上传（一直忘记发版了，抱歉...）
 
 ## [0.3.4] - 2026-07-09
@@ -122,7 +128,8 @@
 
 - 第一次正式发布 sync-clipboard-tauri
 
-[Unreleased]: https://github.com/bling-yshs/sync-clipboard-flutter/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/bling-yshs/sync-clipboard-flutter/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/bling-yshs/sync-clipboard-flutter/commits/v0.3.5
 [0.3.4]: https://github.com/bling-yshs/sync-clipboard-flutter/commits/v0.3.4
 [0.3.3]: https://github.com/bling-yshs/sync-clipboard-flutter/commits/v0.3.3
 [0.3.2]: https://github.com/bling-yshs/sync-clipboard-flutter/commits/v0.3.2
