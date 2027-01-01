@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -140,12 +141,18 @@ Clipboard buildGroupClipboard(List<GroupClipboardEntry> entries) {
   }
   final hash = _sha256Upper(utf8.encode(hashInput.toString()));
 
+  // Windows 客户端会用 ZIP 文件名创建解压目录，短名称能为原文件名留出更多空间。
+  final random = Random.secure();
+  final archiveId = base64Url.encode(
+    List.generate(12, (_) => random.nextInt(256)),
+  );
+
   return Clipboard(
     type: ClipboardType.group,
     hash: hash,
     text: entries.map((entry) => entry.name).join('\n'),
     hasData: true,
-    dataName: 'group_$hash.zip',
+    dataName: 'group_$archiveId.zip',
     size: totalSize,
   );
 }
