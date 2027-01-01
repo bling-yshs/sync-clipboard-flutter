@@ -99,7 +99,7 @@ sync-clipboard-flutter/
 
 | 环境 | 版本要求 |
 |:---:|:---:|
-| 🐦 Flutter | 3.38.3 |
+| 🐦 Flutter | 3.47.9 |
 | 🎯 Dart SDK | ^3.10.1 |
 | 🤖 Android SDK | 21+ |
 
